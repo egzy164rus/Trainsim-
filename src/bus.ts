@@ -491,7 +491,7 @@ export class Trolleybus {
     if (this.steeringWheel) {
       this.steeringWheel.rotation.z = THREE.MathUtils.damp(
         this.steeringWheel.rotation.z,
-        -this.steer * 4.6,
+        -this.steer * 2.4,
         9,
         dt,
       );
