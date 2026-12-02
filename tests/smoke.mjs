@@ -38,6 +38,8 @@ await page.evaluate(() => {
   const game = window.__GAME__;
   const frame = game.world.getRouteFrame(game.world.stops[0].t);
   game.bus.reset(frame.position, frame.heading, frame.lateral);
+  game.bus.parkingBrake = false;
+  game.shift.brakeHold = 1;
   game.shift.nextStop = 0;
   game.bus.toggleDoors();
 });

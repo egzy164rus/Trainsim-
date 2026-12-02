@@ -17,6 +17,7 @@ import type {
 const SAVE_KEY = 'get-driver-career-v1';
 const SETTINGS_KEY = 'get-driver-settings-v1';
 const ENV_KEY = 'get-driver-environment-v1';
+const SHIFT_KEY = 'get-driver-shift-v1';
 
 export interface FareRecord {
   stop: string;
@@ -163,6 +164,11 @@ export class Game {
     this.ui.setLoading(0.9, 'Настраиваем пассажиров, трафик и PWA…');
     this.ui.setBus(config);
     this.ui.setCareer(this.career);
+    this.savedShift = readJSON<typeof this.savedShift>(SHIFT_KEY, undefined) as typeof this.savedShift;
+    if (this.savedShift && this.savedShift.served > 0) {
+      this.ui.toast(`Есть незавершённая смена: ${this.savedShift.served} остановок`, true);
+    }
+    this.ui.setHasSavedShift(this.hasSavedShift());
     this.setHeadlights(this.environment.time < 7 || this.environment.time > 20);
     await new Promise((resolve) => setTimeout(resolve, 350));
     this.ui.setLoading(1, 'Депо готово');
@@ -217,6 +223,62 @@ export class Game {
     document.addEventListener('gesturestart', (event: Event) => event.preventDefault());
   }
 
+  private shiftTimer = 0;
+  private savedShift?: { leg: ShiftState['leg']; served: number; nextStop: number; passengers: number; money: number; comfort: number; distance: number; routeT: number; fares: FareRecord[] };
+
+  private saveShiftProgress() {
+    if (this.state !== 'playing' || this.shift.served === 0) return;
+    const routeT = this.world.nearestRoute(this.bus.root.position).t;
+    const snapshot = {
+      leg: this.shift.leg,
+      served: this.shift.served,
+      nextStop: this.shift.nextStop,
+      passengers: this.shift.passengers,
+      money: this.shift.money,
+      comfort: this.shift.comfort,
+      distance: this.shift.distance,
+      routeT,
+      fares: this.shift.fares,
+    };
+    this.savedShift = snapshot;
+    localStorage.setItem(SHIFT_KEY, JSON.stringify(snapshot));
+  }
+
+  private clearShiftProgress() {
+    this.savedShift = undefined;
+    localStorage.removeItem(SHIFT_KEY);
+  }
+
+  hasSavedShift() {
+    return Boolean(this.savedShift && this.savedShift.served > 0);
+  }
+
+  private resumeSavedShift(snapshot?: NonNullable<Game['savedShift']>) {
+    const saved = snapshot ?? this.savedShift;
+    if (!saved) return false;
+    const frame = this.world.getRouteFrame(saved.routeT);
+    this.bus.reset(frame.position, frame.heading, frame.lateral);
+    this.bus.setPassengerVisualCount(saved.passengers);
+    this.cameraMode = 0;
+    this.lastPowered = true;
+    this.wasDewired = false;
+    this.ui.updateWheel(0);
+    this.shift = {
+      ...this.newShift(),
+      leg: saved.leg,
+      served: saved.served,
+      nextStop: saved.nextStop,
+      passengers: saved.passengers,
+      money: saved.money,
+      comfort: saved.comfort,
+      distance: saved.distance,
+      fares: saved.fares,
+    };
+    this.boarding = undefined;
+    this.traffic.reset();
+    return true;
+  }
+
   private async handleAction(action: string) {
     if (action.startsWith('selectBus:')) {
       await this.selectBus(action.split(':')[1]);
@@ -226,6 +288,9 @@ export class Game {
       case 'start':
       case 'continue':
         this.startShift();
+        break;
+      case 'loadShift':
+        this.startShift(true);
         break;
       case 'pause':
         this.pause();
@@ -321,13 +386,20 @@ export class Game {
     this.ui.toast(`${config.name} готов к выезду`);
   }
 
-  private startShift() {
+  private startShift(resume = false) {
     this.audio.init();
-    this.resetShift();
+    const snapshot = resume ? (this.savedShift ?? readJSON<typeof this.savedShift>(SHIFT_KEY, undefined)) : undefined;
+    const resumed = snapshot ? Boolean(this.resumeSavedShift(snapshot)) : false;
+    if (!resumed) this.resetShift();
+    resume = resumed;
+    // синхронизируем визуальные пассажиры
+    this.bus.setPassengerVisualCount(this.shift.passengers);
     this.setState('playing');
     this.tutorialVisible = this.career.shifts === 0;
     this.ui.setTutorialVisible(this.tutorialVisible);
-    this.ui.toast('Маршрут Т1. Счастливого пути!');
+    this.ui.toast(
+      resume ? `Продолжаем смену: ${this.shift.served} из ${this.world.stops.length * 2 - 1} остановок` : 'Маршрут Т1. Счастливого пути!',
+    );
     void this.requestWakeLock();
     const orientation = screen.orientation as ScreenOrientation & {
       lock?: (orientation: string) => Promise<void>;
@@ -336,6 +408,7 @@ export class Game {
   }
 
   private pause() {
+    this.saveShiftProgress();
     if (this.state !== 'playing') return;
     this.setState('paused');
     this.ui.openPause(this.environment);
@@ -363,6 +436,8 @@ export class Game {
       100,
     );
     this.saveCareer();
+    this.clearShiftProgress();
+    this.ui.setHasSavedShift(false);
     this.ui.setCareer(this.career);
     this.ui.showSummary({
       passengers: completedShift.passengers,
@@ -399,10 +474,11 @@ export class Game {
     };
   }
 
-  private resetShift() {
+  private resetShift(resetBus = true) {
     this.shift = this.newShift();
     this.boarding = undefined;
-    this.resetBus();
+    this.clearShiftProgress();
+    if (resetBus) this.resetBus();
     this.traffic.reset();
     this.environment.time = 8;
     this.cameraMode = 0;
@@ -491,6 +567,7 @@ export class Game {
     const result = this.bus.update(dt, input, {
       wireDistance: nearestBefore.distance,
       offRoad: nearestBefore.distance > 7.5,
+      grip: this.weatherGrip(),
     });
     this.shift.distance += result.distance;
     this.shift.harshCooldown -= dt;
@@ -574,8 +651,15 @@ export class Game {
       input.brake,
       this.bus.powered,
       this.bus.airPressure,
-      this.environment.weather === 'rain',
+      this.environment.weather === 'rain' || this.environment.weather === 'snow',
+      this.bus.slip,
     );
+
+    this.shiftTimer += dt;
+    if (this.shiftTimer > 10) {
+      this.shiftTimer = 0;
+      this.saveShiftProgress();
+    }
 
     this.hudTimer -= dt;
     if (this.hudTimer <= 0) {
@@ -594,6 +678,15 @@ export class Game {
       this.saveCareer();
       this.saveTimer = 0;
     }
+  }
+
+  private weatherGrip() {
+    const weather = this.environment.weather;
+    const season = this.environment.season;
+    const ice = season === 'winter' ? 0.62 : 0.72;
+    if (weather === 'snow') return ice;
+    if (weather === 'rain') return 0.82;
+    return 1;
   }
 
   private updateStops(dt: number, routeT: number) {
@@ -721,6 +814,8 @@ export class Game {
       message,
       boarding: boardingProgress,
       comfort: this.shift.comfort,
+      turn: this.world.upcomingTurn(routeT),
+      grip: this.weatherGrip(),
     };
     this.ui.updateHUD(data);
   }

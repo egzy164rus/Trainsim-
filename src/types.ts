@@ -72,4 +72,6 @@ export interface HudData {
   message: string;
   boarding: number;
   comfort: number;
+  turn?: { distance: number; direction: 'left' | 'right'; angle: number };
+  grip: number;
 }

@@ -92,6 +92,7 @@ export class UI {
               <p class="hero-copy">Живой город. Настоящий маршрут.<br>Ответственность за каждого пассажира.</p>
               <div class="menu-buttons">
                 <button class="primary-button" data-action="start">${icon('play')}<span>Начать смену</span><kbd>Enter</kbd></button>
+                <button id="resumeShiftBtn" class="secondary-button hidden" data-action="loadShift">${icon('play')}<span>Продолжить смену</span></button>
                 <button class="secondary-button hidden" data-action="continue">${icon('play')}<span>Продолжить карьеру</span></button>
                 <div class="button-row">
                   <button class="secondary-button" data-action="garage">${icon('garage')}<span>Автопарк</span></button>
@@ -136,6 +137,7 @@ export class UI {
             <ol><li>Отпустите стояночный тормоз</li><li>Закройте двери</li><li>Плавно нажмите «Ход»</li></ol>
             <button data-action="dismissTutorial">Понятно</button>
           </div>
+          <div id="turnCard" class="turn-card hidden"><span id="turnArrow" class="turn-arrow">↑</span><div><b id="turnText">Прямо</b><small id="turnDistance">—</small></div></div>
           <div id="toast" class="toast hidden"></div>
           <div id="boardingCard" class="boarding-card hidden"><span>ПОСАДКА ПАССАЖИРОВ</span><strong id="boardingText">Открываем двери…</strong><div><i id="boardingProgress"></i></div></div>
 
@@ -149,6 +151,7 @@ export class UI {
             <div class="system-readouts">
               <div><span>ПНЕВМОСИСТЕМА</span><b><i id="airBar"></i></b><strong id="airValue">0.82 МПа</strong></div>
               <div class="readout-row"><span id="powerState" class="status-ok">● 600 В</span><span id="passengerState">0 / 82</span></div>
+              <div class="readout-row"><span>СЦЕПЛЕНИЕ</span><span id="gripState" class="status-ok">сухо</span></div>
               <div class="readout-row money"><span id="moneyState">0 ₽</span><span id="conditionState">100%</span></div>
             </div>
           </div>
@@ -394,6 +397,10 @@ export class UI {
     this.element('loadingText').textContent = text;
   }
 
+  setHasSavedShift(has: boolean) {
+    this.element<HTMLButtonElement>('resumeShiftBtn')?.classList.toggle('hidden', !has);
+  }
+
   setCareer(career: CareerSave) {
     this.element('menuReputation').textContent = `${Math.round(career.reputation)}%`;
     this.element('menuPassengers').textContent = career.totalPassengers.toLocaleString('ru-RU');
@@ -434,6 +441,21 @@ export class UI {
     this.element('hudWeather').textContent = data.weatherLabel;
     this.element('moneyState').textContent = `${data.money.toLocaleString('ru-RU')} ₽`;
     this.element('conditionState').textContent = `${Math.round(data.comfort)}%`;
+    const turnCard = this.element('turnCard');
+    if (data.turn) {
+      turnCard.classList.remove('hidden');
+      const arrow = data.turn.direction === 'right' ? '↱' : '↰';
+      this.element('turnArrow').textContent = arrow;
+      this.element('turnArrow').className = `turn-arrow ${data.turn.direction}`;
+      this.element('turnText').textContent = data.turn.direction === 'right' ? 'Поворот направо' : 'Поворот налево';
+      this.element('turnDistance').textContent = `через ${data.turn.distance} м`;
+      turnCard.classList.toggle('urgent', data.turn.distance < 45);
+    } else {
+      turnCard.classList.add('hidden');
+    }
+    const gripLabel = data.grip > 0.95 ? 'сухо' : data.grip > 0.75 ? 'мокро' : 'скользко';
+    this.element('gripState').textContent = gripLabel;
+    this.element('gripState').className = data.grip > 0.95 ? 'status-ok' : data.grip > 0.75 ? 'warning-text' : 'status-bad';
     this.element('conditionState').parentElement!.title = 'Комфорт поездки';
     this.element('doorsButton').classList.toggle('active', data.doorsOpen);
     this.element('parkingButton').classList.toggle('active', data.parkingBrake);

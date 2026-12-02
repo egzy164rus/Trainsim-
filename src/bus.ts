@@ -47,6 +47,7 @@ export interface DriveInput {
 export interface BusEnvironment {
   wireDistance: number;
   offRoad: boolean;
+  grip?: number;
 }
 
 export class Trolleybus {
@@ -57,6 +58,8 @@ export class Trolleybus {
   heading = 0;
   airPressure = 0.82;
   electricalOn = true;
+  slip = 0;
+  turnDemand = 0;
   parkingBrake = true;
   doorsOpen = false;
   doorAmount = 0;
@@ -114,6 +117,7 @@ export class Trolleybus {
         if (node) this.doors.push({ node, position: node.position.clone() });
       }
       this.applyLivery();
+      this.collectWheels();
     } catch (error) {
       console.warn('External bus model unavailable, using built-in fallback.', error);
       this.createFallbackModel();
@@ -295,6 +299,14 @@ export class Trolleybus {
     }
   }
 
+  private wheels: THREE.Object3D[] = [];
+
+  private collectWheels() {
+    this.model?.traverse((object) => {
+      if (/wheel_tire|wheel_rim/i.test(object.name)) this.wheels.push(object);
+    });
+  }
+
   setPassengerVisualCount(count: number) {
     const visible = Math.min(this.passengerVisuals.length, Math.ceil(count / 4));
     this.passengerVisuals.forEach((passenger, index) => {
@@ -446,7 +458,9 @@ export class Trolleybus {
     const throttle = driveEnabled ? this.smoothed : 0;
     const speedRatio = Math.min(Math.abs(this.speed) / this.config.maxSpeed, 1);
     let acceleration = throttle * this.config.acceleration * (1 - speedRatio * 0.78);
-    const brakePower = this.config.braking * (this.airPressure > 0.25 ? 1 : 0.35);
+    // Сцепление: дождь/снег/лёд уменьшают тормозной путь и уводят машину в занос
+    const grip = THREE.MathUtils.clamp(environment.grip ?? 1, 0.35, 1);
+    const brakePower = this.config.braking * (this.airPressure > 0.25 ? 1 : 0.35) * (0.42 + grip * 0.58);
     const braking = input.brake * brakePower;
     acceleration -= braking;
 
@@ -457,16 +471,30 @@ export class Trolleybus {
       acceleration -= Math.min(this.speed * 2.5, 0.25);
     }
     if (environment.offRoad && this.speed > 6) acceleration -= 0.75;
+    if (grip < 0.95) acceleration += Math.abs(this.speed) * (1 - grip) * 0.25;
     if (this.parkingBrake) acceleration -= this.speed > 0 ? 3.5 : acceleration;
 
     const oldSpeed = this.speed;
     this.speed = Math.max(0, this.speed + acceleration * dt);
     if (this.speed < 0.015 && throttle === 0) this.speed = 0;
     if (this.speed > 0.05) {
-      this.heading -= (this.speed / 6.7) * Math.tan(this.steer) * dt;
+      const yaw = (this.speed / 6.7) * Math.tan(this.steer);
+      this.heading -= yaw * dt;
+      // на скользкой дороге машину слегка сносит наружу поворота
+      if (grip < 0.85) {
+        this.slip = THREE.MathUtils.damp(this.slip, yaw * (1 - grip) * 1.6, 3, dt);
+      } else {
+        this.slip = THREE.MathUtils.damp(this.slip, 0, 4, dt);
+      }
+      this.turnDemand = THREE.MathUtils.damp(this.turnDemand, Math.abs(yaw) * 1.4, 6, dt);
+    } else {
+      this.slip = THREE.MathUtils.damp(this.slip, 0, 5, dt);
+      this.turnDemand = THREE.MathUtils.damp(this.turnDemand, 0, 6, dt);
     }
     const forward = new THREE.Vector3(Math.sin(this.heading), 0, Math.cos(this.heading));
+    const side = new THREE.Vector3(Math.cos(this.heading), 0, -Math.sin(this.heading));
     this.root.position.addScaledVector(forward, this.speed * dt);
+    this.root.position.addScaledVector(side, -this.slip * this.speed * dt * 0.35);
     this.root.rotation.y = this.heading;
     this.odometer += this.speed * dt;
 
@@ -488,6 +516,12 @@ export class Trolleybus {
       const target = this.dewired ? -1.14 : this.polesOn ? -0.72 : -1.03;
       pivot.rotation.x = THREE.MathUtils.damp(pivot.rotation.x, target, 2.7, dt);
     });
+    if (this.wheels.length) {
+      const spin = (this.speed * dt) / 0.48;
+      this.wheels.forEach((wheel) => {
+        wheel.rotation.x -= spin;
+      });
+    }
     if (this.steeringWheel) {
       this.steeringWheel.rotation.z = THREE.MathUtils.damp(
         this.steeringWheel.rotation.z,

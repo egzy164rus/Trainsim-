@@ -649,6 +649,28 @@ export class World {
     };
   }
 
+  /** Ищет ближайшее заметное изменение курса впереди — для подсказки навигатора. */
+  upcomingTurn(routeT: number, lookAheadMeters = 170) {
+    const step = lookAheadMeters / Math.max(this.routeLength, 1);
+    let best: { distance: number; direction: 'left' | 'right'; angle: number } | undefined;
+    const baseHeading = this.getRouteFrame(routeT).heading;
+    for (let d = 8; d <= lookAheadMeters; d += 6) {
+      const t = (routeT + d / this.routeLength) % 1;
+      const heading = this.getRouteFrame(t).heading;
+      let delta = heading - baseHeading;
+      while (delta > Math.PI) delta -= Math.PI * 2;
+      while (delta < -Math.PI) delta += Math.PI * 2;
+      const deg = (delta * 180) / Math.PI;
+      if (Math.abs(deg) > 16) {
+        // forward = (sin h, cos h): уменьшение h уводит вправо
+        best = { distance: Math.round(d), direction: deg < 0 ? 'right' : 'left', angle: Math.round(Math.abs(deg)) };
+        break;
+      }
+    }
+    void step;
+    return best;
+  }
+
   nearestRoute(position: THREE.Vector3) {
     let best = 0;
     let bestDistanceSq = Infinity;

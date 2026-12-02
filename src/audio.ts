@@ -8,6 +8,8 @@ export class AudioEngine {
   private compressor?: OscillatorNode;
   private compressorGain?: GainNode;
   private rainGain?: GainNode;
+  private slipGain?: GainNode;
+  private slipOsc?: OscillatorNode;
   private volume = 0.65;
 
   init() {
@@ -31,6 +33,7 @@ export class AudioEngine {
     filter.frequency.value = 360;
     this.motor.connect(filter).connect(this.motorGain).connect(this.master);
     this.motor.start();
+    this.createSlipVoice(this.context, this.master);
 
     this.inverter = this.context.createOscillator();
     this.inverter.type = 'sine';
@@ -73,7 +76,7 @@ export class AudioEngine {
     }
   }
 
-  update(speed: number, throttle: number, brake: number, powered: boolean, air: number, rain: boolean) {
+  update(speed: number, throttle: number, brake: number, powered: boolean, air: number, rain: boolean, slip = 0) {
     if (!this.context || !this.motor || !this.motorGain || !this.inverter || !this.inverterGain) return;
     const now = this.context.currentTime;
     const kmh = Math.abs(speed) * 3.6;
@@ -83,9 +86,28 @@ export class AudioEngine {
     this.inverterGain.gain.setTargetAtTime(powered ? 0.008 + throttle * 0.014 : 0, now, 0.06);
     this.compressorGain?.gain.setTargetAtTime(powered && air < 0.79 ? 0.014 : 0, now, 0.1);
     this.rainGain?.gain.setTargetAtTime(rain ? 0.016 : 0, now, 0.3);
+    // визг при заносе/скольжении на мокрой дороге
+    this.slipGain?.gain.setTargetAtTime(Math.min(0.02, Math.abs(slip) * 0.06) * (kmh > 12 ? 1 : 0), now, 0.08);
+    if (this.slipOsc) this.slipOsc.frequency.setTargetAtTime(1450 + Math.abs(slip) * 260, now, 0.1);
     if (brake > 0.7 && kmh > 8) {
       this.inverterGain.gain.setTargetAtTime(0.008, now, 0.04);
     }
+  }
+
+  private createSlipVoice(context: AudioContext, master: GainNode) {
+    const osc = context.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.value = 1500;
+    const gain = context.createGain();
+    gain.gain.value = 0;
+    const filter = context.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1600;
+    filter.Q.value = 6;
+    osc.connect(filter).connect(gain).connect(master);
+    osc.start();
+    this.slipOsc = osc;
+    this.slipGain = gain;
   }
 
   beep(frequency = 520, duration = 0.08, volume = 0.04) {
