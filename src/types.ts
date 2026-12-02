@@ -10,6 +10,7 @@ export interface GameSettings {
   volume: number;
   sensitivity: number;
   leftHanded: boolean;
+  controlsMode: 'wheel' | 'arrows';
   cameraShake: boolean;
 }
 

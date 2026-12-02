@@ -28,6 +28,7 @@ const icons: Record<string, string> = {
   light: '<path d="M9 21h6v-2H9v2zm3-19a7 7 0 0 0-4 12.7c.6.5 1 1.4 1 2.3h6c0-.9.4-1.8 1-2.3A7 7 0 0 0 12 2z"/>',
   horn: '<path d="M3 9v6h4l5 4V5L7 9H3zm13.5 3a3.5 3.5 0 0 0-1.5-2.9v5.8a3.5 3.5 0 0 0 1.5-2.9zm-1.5-8v2.1a7 7 0 0 1 0 11.8V20a9 9 0 0 0 0-16z"/>',
   poles: '<path d="m4 20 5-5 3 3-2 2H4v-2l3-3-3-3 12-9 2 2-9 12-3-3-2 2 2 2H4z"/>',
+  wheel: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2a8 8 0 0 1 7.8 6.2h-4.3A4 4 0 0 0 12 8a4 4 0 0 0-3.5 2.2H4.2A8 8 0 0 1 12 4zM4 12h4.2a4 4 0 0 0 2.8 3.3V21A8 8 0 0 1 4 12zm9 9v-5.7a4 4 0 0 0 2.8-3.3H20A8 8 0 0 1 13 21z"/>',
 };
 
 function icon(name: string) {
@@ -42,6 +43,7 @@ export class UI {
   private installEvent?: BeforeInstallPromptEvent;
   private toastTimer?: number;
   private wheelCenterTimer?: number;
+  private steerHold: [boolean, boolean] = [false, false];
   private mapRoute: THREE.Vector3[] = [];
   private mapStops: StopData[] = [];
   private settings: GameSettings = {
@@ -50,6 +52,7 @@ export class UI {
     sensitivity: 1,
     leftHanded: false,
     cameraShake: true,
+    controlsMode: 'wheel',
   };
 
   constructor(private root: HTMLElement) {
@@ -154,10 +157,15 @@ export class UI {
             <div class="steering-zone">
               <div class="control-label">РУЛЬ</div>
               <div id="steeringWheel" class="steering-wheel"><div class="wheel-marker"></div><div id="wheelRotor" class="wheel-rotor"><i></i><i></i><i></i><b>ГЭТ</b></div></div>
-              <div class="wheel-hint">ПОВЕРНИТЕ</div>
+              <div class="wheel-hint">КРУТИТЕ ПО ОБОДУ</div>
+              <div class="steer-arrows-buttons">
+                <button id="steerLeftBtn" class="steer-arrow" aria-label="Влево">◀</button>
+                <button id="steerRightBtn" class="steer-arrow" aria-label="Вправо">▶</button>
+              </div>
             </div>
             <div class="action-dock">
               <button data-hud="camera" title="Сменить камеру">${icon('camera')}<span>Камера</span></button>
+              <button id="steerModeBtn" title="Руль или кнопки">${icon('wheel')}<span>Руль</span></button>
               <button data-hud="doors" id="doorsButton">${icon('door')}<span>Двери</span></button>
               <button data-hud="parking" id="parkingButton" class="active">${icon('brake')}<span>Ручник</span></button>
               <button data-hud="power" id="powerButton" class="active">${icon('power')}<span>Сеть</span></button>
@@ -248,52 +256,79 @@ export class UI {
 
   private bindSteering() {
     const wheel = this.element('steeringWheel');
+    const modeButton = this.element('steerModeBtn');
     let pointerId: number | null = null;
-    let angle = 0;
-    let lastTs = 0;
 
+    const setModeLabel = () => {
+      const arrows = this.settings.controlsMode === 'arrows';
+      this.root.classList.toggle('steer-arrows', arrows);
+      wheel.style.display = arrows ? 'none' : '';
+      modeButton.classList.toggle('active', arrows);
+      modeButton.querySelector('span')!.textContent = arrows ? 'Кнопки' : 'Руль';
+    };
+    modeButton.addEventListener('click', (event) => {
+      event.preventDefault();
+      this.onSettingsInput({ controlsMode: this.settings.controlsMode === 'arrows' ? 'wheel' : 'arrows' });
+      setModeLabel();
+    });
+    this.applySteerMode = setModeLabel;
+    setModeLabel();
+
+    // Кнопки-стрелки: держите — руль уходит в сторону, отпустили — возвращается.
+    for (const dir of [-1, 1] as const) {
+      const button = this.element(dir < 0 ? 'steerLeftBtn' : 'steerRightBtn');
+      const press = (event: PointerEvent) => {
+        event.preventDefault();
+        button.classList.add('pressed');
+        button.setPointerCapture?.(event.pointerId);
+        this.steerHold[dir < 0 ? 0 : 1] = true;
+      };
+      const release = () => {
+        button.classList.remove('pressed');
+        this.steerHold[dir < 0 ? 0 : 1] = false;
+      };
+      button.addEventListener('pointerdown', press);
+      button.addEventListener('pointerup', release);
+      button.addEventListener('pointercancel', release);
+      button.addEventListener('lostpointercapture', release);
+    }
+
+    // Руль: палец «приклеивается» к ободу и машина повторяет движение пальца 1:1.
     const center = () => {
       const rect = wheel.getBoundingClientRect();
       return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
     };
-    const apply = () => {
-      // поворот барана: положительный угол — вправо (по часовой стрелке)
-      this.input.steer = THREE.MathUtils.clamp(Math.sin(angle) * 1.25, -1, 1);
-      this.updateWheel(this.input.steer);
+    const angleOf = (clientX: number, clientY: number) => {
+      const c = center();
+      return Math.atan2(clientY - c.y, clientX - c.x);
     };
+    let grabAngle = 0;
+    let baseSteer = 0;
+    const wheelTravel = 2.2; // рад поворота пальца на полный ход руля
 
     const down = (event: PointerEvent) => {
       if (pointerId !== null) return;
+      event.preventDefault();
       pointerId = event.pointerId;
-      const c = center();
-      const dx = event.clientX - c.x;
-      const dy = event.clientY - c.y;
-      angle = Math.abs(dx) < 2 && Math.abs(dy) < 2 ? this.input.steer * 0.75 : Math.atan2(dy, dx) + Math.PI / 2;
-      lastTs = event.timeStamp;
+      grabAngle = angleOf(event.clientX, event.clientY);
+      baseSteer = this.input.steer;
       wheel.setPointerCapture(pointerId);
       wheel.classList.add('touching');
-      apply();
-      event.preventDefault();
     };
     const move = (event: PointerEvent) => {
       if (event.pointerId !== pointerId) return;
-      const c = center();
-      const nx = Math.atan2(event.clientY - c.y, event.clientX - c.x) + Math.PI / 2;
-      let delta = nx - angle;
+      event.preventDefault();
+      let delta = angleOf(event.clientX, event.clientY) - grabAngle;
       while (delta > Math.PI) delta -= Math.PI * 2;
       while (delta < -Math.PI) delta += Math.PI * 2;
-      angle += delta;
-      apply();
-      lastTs = event.timeStamp;
-      event.preventDefault();
+      // по часовой стрелке (delta > 0) — вправо (steer > 0)
+      this.input.steer = THREE.MathUtils.clamp(baseSteer + delta / wheelTravel, -1, 1);
+      this.updateWheel(this.input.steer);
     };
     const release = (event: PointerEvent) => {
       if (event.pointerId !== pointerId) return;
       pointerId = null;
       wheel.classList.remove('touching');
-      this.input.steer = 0;
-      this.updateWheel(0);
-      angle = 0;
     };
 
     wheel.addEventListener('pointerdown', down);
@@ -301,21 +336,26 @@ export class UI {
     wheel.addEventListener('pointerup', release);
     wheel.addEventListener('pointercancel', release);
     wheel.addEventListener('lostpointercapture', release);
-    // Клавиатурное/кнопочное подруливание
     wheel.addEventListener('contextmenu', (event) => event.preventDefault());
 
-    // Автоцентрирование: если палец убран, руль плавно возвращается
+    // Возврат руля в ноль и обработка кнопок-стрелок
     this.wheelCenterTimer = window.setInterval(() => {
+      const [left, right] = this.steerHold;
       if (pointerId !== null) return;
-      if (Math.abs(this.input.steer) < 0.01) {
-        this.input.steer = 0;
+      if (left || right) {
+        const target = left && right ? 0 : right ? 1 : -1;
+        this.input.steer = THREE.MathUtils.clamp(this.input.steer + target * 0.09, -1, 1);
+      } else if (this.input.steer !== 0) {
+        this.input.steer *= 0.8;
+        if (Math.abs(this.input.steer) < 0.02) this.input.steer = 0;
+      } else {
         return;
       }
-      this.input.steer *= 0.82;
-      if (Math.abs(this.input.steer) < 0.02) this.input.steer = 0;
       this.updateWheel(this.input.steer);
     }, 40);
   }
+
+  applySteerMode?: () => void;
 
   private bindHoldPedal(id: string, key: 'throttle' | 'brake') {
     const pedal = this.element(id);
@@ -336,6 +376,7 @@ export class UI {
   setSettings(settings: GameSettings) {
     this.settings = { ...settings };
     this.root.classList.toggle('left-handed', settings.leftHanded);
+    this.applySteerMode?.();
   }
 
   setState(state: GameState) {
@@ -520,6 +561,7 @@ export class UI {
         <label>Качество графики<select data-setting="quality"><option value="low" ${settings.quality === 'low' ? 'selected' : ''}>Экономичное</option><option value="medium" ${settings.quality === 'medium' ? 'selected' : ''}>Среднее</option><option value="high" ${settings.quality === 'high' ? 'selected' : ''}>Высокое</option></select></label>
         <label>Громкость <output id="volumeOutput">${Math.round(settings.volume * 100)}%</output><input data-setting="volume" type="range" min="0" max="1" step="0.05" value="${settings.volume}"></label>
         <label>Чувствительность руля <input data-setting="sensitivity" type="range" min="0.6" max="1.5" step="0.05" value="${settings.sensitivity}"></label>
+        <label>Режим руля<select data-setting="controlsMode"><option value="wheel" ${settings.controlsMode !== 'arrows' ? 'selected' : ''}>Крутить руль пальцем</option><option value="arrows" ${settings.controlsMode === 'arrows' ? 'selected' : ''}>Кнопки влево / вправо</option></select></label>
         <label class="toggle-row">Управление для левши<input data-setting="leftHanded" type="checkbox" ${settings.leftHanded ? 'checked' : ''}></label>
         <label class="toggle-row">Покачивание камеры<input data-setting="cameraShake" type="checkbox" ${settings.cameraShake ? 'checked' : ''}></label>
       </div>

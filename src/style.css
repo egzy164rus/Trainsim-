@@ -159,7 +159,7 @@ svg { width: 22px; height: 22px; fill: currentColor; flex: 0 0 auto; }
 .throttle-pedal { height: 133px; }
 .throttle-pedal b { border-color: #4e9b8d; background: repeating-linear-gradient(0deg, #315d55 0 4px, #193730 4px 8px); }
 .pedal.pressed { transform: translateY(4px); filter: brightness(1.4); }
-.action-dock { position: absolute; right: 180px; bottom: max(18px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(4, 58px); gap: 7px; pointer-events: auto; }
+.action-dock { position: absolute; right: 180px; bottom: max(18px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(5, 56px); gap: 7px; pointer-events: auto; }
 .action-dock button { height: 53px; border-radius: 9px; background: rgba(11,25,33,.82); border: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #a9bec5; backdrop-filter: blur(8px); }
 .action-dock button svg { width: 18px; height: 18px; }
 .action-dock button span { font-size: 7px; }
@@ -231,7 +231,7 @@ input[type="range"] { accent-color: var(--cyan); }
 @media (max-width: 1050px) {
   .menu-layout { grid-template-columns: 1fr 310px; gap: 25px; }
   .vehicle-card { padding: 19px; }
-  .action-dock { grid-template-columns: repeat(4, 51px); right: 163px; }
+  .action-dock { grid-template-columns: repeat(5, 50px); right: 163px; }
   .action-dock button { height: 48px; }
   .minimap-wrap, .minimap-wrap canvas { width: 125px; height: 125px; }
 }
@@ -267,7 +267,7 @@ input[type="range"] { accent-color: var(--cyan); }
   .system-readouts { width: 128px; padding: 8px; }
   .steering-zone { bottom: 8px; left: 10px; }
   .pedal-zone { bottom: 8px; right: 10px; }
-  .action-dock { right: 140px; bottom: 9px; grid-template-columns: repeat(4, 48px); gap: 5px; }
+  .action-dock { right: 140px; bottom: 9px; grid-template-columns: repeat(5, 46px); gap: 5px; }
   .action-dock button { height: 42px; }
   .action-dock button svg { width: 15px; height: 15px; }
   .left-handed .steering-zone { left: auto; right: 135px; }
@@ -335,7 +335,7 @@ input[type="range"] { accent-color: var(--cyan); }
   .pedal span { font-size: 6.5px; }
   .pedal b { width: 32px; margin-top: 5px; }
   .throttle-pedal { height: 100px; }
-  .action-dock { right: 132px; bottom: 7px; grid-template-columns: repeat(4, 44px); gap: 4px; }
+  .action-dock { right: 120px; bottom: 7px; grid-template-columns: repeat(5, 43px); gap: 4px; }
   .action-dock button { height: 40px; }
   .action-dock button svg { width: 14px; height: 14px; }
   .action-dock button span { font-size: 6px; }
@@ -350,7 +350,7 @@ input[type="range"] { accent-color: var(--cyan); }
   .telemetry { bottom: 84px; }
   .speed-gauge { width: 62px; height: 62px; }
   .speed-gauge strong { font-size: 18px; }
-  .action-dock { grid-template-columns: repeat(4, 40px); right: 118px; }
+  .action-dock { grid-template-columns: repeat(5, 38px); right: 110px; }
   .action-dock button { height: 36px; }
   .steering-zone { width: 126px; }
   .steering-wheel { width: 118px; height: 118px; }
@@ -364,4 +364,17 @@ input[type="range"] { accent-color: var(--cyan); }
 @media (max-width: 700px) and (orientation: landscape) {
   .next-stop-card { min-width: 0; flex: 1; }
   .minimap-wrap { display: none; }
+}
+
+/* Кнопки-стрелки и переключатель режима руля */
+.steer-arrows-buttons { display: none; gap: 10px; margin-top: 6px; }
+.steer-arrows-buttons .steer-arrow { flex: 1; height: 62px; border-radius: 12px; background: rgba(12,30,38,.9); border: 1px solid rgba(81,219,229,.35); color: var(--cyan); font-size: 22px; line-height: 1; }
+.steer-arrow.pressed { background: rgba(24,92,102,.95); color: #fff; transform: translateY(2px); }
+.steer-arrows .steering-wheel { display: none; }
+.steer-arrows .steer-arrows-buttons { display: flex; }
+.steer-arrows .wheel-hint { display: none; }
+.steer-arrows .steering-zone { width: 150px; }
+@media (max-height: 480px) {
+  .steer-arrows-buttons .steer-arrow { height: 52px; font-size: 18px; }
+  .steer-arrows .steering-zone { width: 122px; }
 }

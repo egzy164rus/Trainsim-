@@ -77,6 +77,7 @@ export class Game {
     volume: 0.65,
     sensitivity: 1,
     leftHanded: false,
+    controlsMode: 'wheel',
     cameraShake: true,
   });
   private environment: EnvironmentState = readJSON(ENV_KEY, {

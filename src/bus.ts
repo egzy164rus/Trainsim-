@@ -463,7 +463,7 @@ export class Trolleybus {
     this.speed = Math.max(0, this.speed + acceleration * dt);
     if (this.speed < 0.015 && throttle === 0) this.speed = 0;
     if (this.speed > 0.05) {
-      this.heading += (this.speed / 6.7) * Math.tan(this.steer) * dt;
+      this.heading -= (this.speed / 6.7) * Math.tan(this.steer) * dt;
     }
     const forward = new THREE.Vector3(Math.sin(this.heading), 0, Math.cos(this.heading));
     this.root.position.addScaledVector(forward, this.speed * dt);
