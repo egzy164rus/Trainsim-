@@ -17,7 +17,9 @@
 
 * { box-sizing: border-box; }
 html, body, #app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
-body { overscroll-behavior: none; touch-action: none; user-select: none; }
+body { overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.hud, .hud * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.hud button, .hud button * { -webkit-user-select: none; user-select: none; }
 button, select, input { font: inherit; }
 button { color: inherit; }
 button, label, select, input { -webkit-tap-highlight-color: transparent; }
@@ -138,15 +140,18 @@ svg { width: 22px; height: 22px; fill: currentColor; flex: 0 0 auto; }
 .warning-text { color: var(--amber); }
 .money { color: var(--amber); }
 .driving-controls { position: absolute; inset: 0; pointer-events: none; }
-.steering-zone { position: absolute; left: max(24px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom)); width: 158px; text-align: center; pointer-events: auto; }
+.steering-zone { position: absolute; left: max(24px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom)); width: 186px; text-align: center; pointer-events: auto; }
 .control-label { font-size: 7px; letter-spacing: .2em; color: rgba(255,255,255,.55); margin-bottom: 5px; }
-.steering-wheel { width: 146px; height: 146px; border-radius: 50%; padding: 10px; background: rgba(7,15,20,.4); border: 1px solid rgba(255,255,255,.12); touch-action: none; }
-.wheel-rotor { width: 100%; height: 100%; border: 9px solid #252c30; border-radius: 50%; position: relative; box-shadow: 0 4px 15px rgba(0,0,0,.4), inset 0 0 0 2px #455056; transition: transform .06s linear; }
-.wheel-rotor i { position: absolute; width: 9px; height: 43px; background: #252c30; left: 47px; top: 44px; transform-origin: 50% 0; border-radius: 5px; }
+.steering-wheel { width: 174px; height: 174px; border-radius: 50%; padding: 10px; background: rgba(7,15,20,.34); border: 1px solid rgba(255,255,255,.14); touch-action: none; -webkit-tap-highlight-color: transparent; user-select: none; }
+.wheel-rotor { width: 100%; height: 100%; border: 11px solid #2a3237; border-radius: 50%; position: relative; box-shadow: 0 4px 15px rgba(0,0,0,.4), inset 0 0 0 2px #56636a; touch-action: none; }
+.wheel-rotor i { position: absolute; width: 11px; height: 52px; background: #2a3237; left: 59px; top: 52px; transform-origin: 50% 0; border-radius: 6px; }
 .wheel-rotor i:nth-child(1) { transform: rotate(0deg); }
 .wheel-rotor i:nth-child(2) { transform: rotate(120deg); }
 .wheel-rotor i:nth-child(3) { transform: rotate(240deg); }
-.wheel-rotor b { position: absolute; inset: 39px; display: grid; place-items: center; border-radius: 50%; background: #303a3f; border: 2px solid #536067; font-size: 8px; color: #b8c8cd; }
+.wheel-rotor b { position: absolute; inset: 47px; display: grid; place-items: center; border-radius: 50%; background: #303a3f; border: 2px solid #536067; font-size: 9px; color: #b8c8cd; }
+.wheel-marker { position: absolute; left: 50%; top: -9px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+.wheel-hint { font-size: 8px; color: rgba(255,255,255,.6); margin-top: 4px; letter-spacing: .08em; }
+.steering-wheel.touching { border-color: rgba(81,219,229,.55); background: rgba(12,45,52,.5); }
 .pedal-zone { position: absolute; right: max(22px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); display: flex; gap: 12px; align-items: flex-end; pointer-events: auto; }
 .pedal { width: 72px; height: 116px; border-radius: 13px; border: 1px solid rgba(255,255,255,.22); background: linear-gradient(180deg, rgba(42,55,61,.88), rgba(12,21,26,.92)); display: flex; flex-direction: column; align-items: center; padding: 12px; touch-action: none; box-shadow: 0 8px 20px rgba(0,0,0,.25); }
 .pedal b { display: block; width: 42px; flex: 1; margin-top: 10px; border-radius: 6px; background: repeating-linear-gradient(0deg, #4e5a5e 0 4px, #242c30 4px 8px); border: 2px solid #647076; }
@@ -260,8 +265,8 @@ input[type="range"] { accent-color: var(--cyan); }
   .speed-gauge { width: 86px; height: 86px; }
   .speed-gauge strong { font-size: 26px; }
   .system-readouts { width: 128px; padding: 8px; }
-  .steering-zone { transform: scale(.76); transform-origin: bottom left; bottom: 8px; left: 10px; }
-  .pedal-zone { transform: scale(.76); transform-origin: bottom right; bottom: 8px; right: 10px; }
+  .steering-zone { bottom: 8px; left: 10px; }
+  .pedal-zone { bottom: 8px; right: 10px; }
   .action-dock { right: 140px; bottom: 9px; grid-template-columns: repeat(4, 48px); gap: 5px; }
   .action-dock button { height: 42px; }
   .action-dock button svg { width: 15px; height: 15px; }
@@ -286,4 +291,77 @@ input[type="range"] { accent-color: var(--cyan); }
   .rotate-device div { font-size: 55px; color: var(--cyan); animation: rotatePhone 2s infinite; }
   .rotate-device span { color: var(--muted); font-size: 11px; }
   @keyframes rotatePhone { 50% { transform: rotate(90deg); } }
+}
+
+
+/* ===== Адаптив под реальные телефоны ===== */
+@media (max-height: 480px) {
+  .tutorial-card { top: 96px; left: 10px; width: 208px; padding: 9px 10px; font-size: 9px; }
+  .tutorial-card b { font-size: 10px; }
+  .tutorial-card ol { font-size: 9px; line-height: 1.5; margin: 5px 0; }
+  .toast { top: 58px; padding: 7px 12px; font-size: 10px; }
+  .shift-objective { top: 58px; width: 132px; padding: 6px 8px; }
+  .shift-objective > span { font-size: 7px; }
+  .shift-objective > strong { font-size: 9px; }
+  .route-badge { padding: 3px 8px 3px 3px; gap: 6px; }
+  .route-badge b { width: 26px; height: 26px; font-size: 14px; }
+  .route-badge span { font-size: 7.5px; }
+  .next-stop-card { min-width: 0; flex: 1; padding: 4px 10px; }
+  .next-stop-card span { font-size: 6px; }
+  .next-stop-card strong { font-size: 11px; }
+  .next-stop-card small { font-size: 10px; }
+  .time-card { padding: 4px 10px; }
+  .time-card strong { font-size: 13px; }
+  .hud-icon-button { width: 36px; min-width: 36px; height: 36px; }
+  .minimap-wrap { top: 52px; right: 10px; width: 78px; }
+  .minimap-wrap canvas { width: 78px; height: 78px; }
+  .minimap-wrap > span { font-size: 5.5px; bottom: 3px; left: 5px; }
+  .telemetry { right: 10px; bottom: 92px; gap: 6px; align-items: flex-end; }
+  .speed-gauge { width: 72px; height: 72px; }
+  .speed-gauge strong { font-size: 21px; }
+  .speed-gauge span { font-size: 6px; }
+  .system-readouts { width: 104px; padding: 6px 7px; font-size: 6.5px; }
+  .system-readouts b { margin: 4px 0; }
+  .readout-row { font-size: 7px; margin-top: 4px; }
+  .steering-zone { width: 146px; bottom: 6px; left: 8px; }
+  .steering-wheel { width: 138px; height: 138px; padding: 7px; }
+  .wheel-rotor { border-width: 8px; }
+  .wheel-rotor i { width: 8px; height: 40px; left: 46px; top: 40px; }
+  .wheel-rotor b { inset: 36px; font-size: 7px; }
+  .wheel-hint { font-size: 6.5px; margin-top: 2px; }
+  .control-label { font-size: 6px; margin-bottom: 2px; }
+  .pedal-zone { right: 8px; bottom: 6px; gap: 7px; }
+  .pedal { width: 56px; height: 88px; padding: 7px; border-radius: 10px; }
+  .pedal span { font-size: 6.5px; }
+  .pedal b { width: 32px; margin-top: 5px; }
+  .throttle-pedal { height: 100px; }
+  .action-dock { right: 132px; bottom: 7px; grid-template-columns: repeat(4, 44px); gap: 4px; }
+  .action-dock button { height: 40px; }
+  .action-dock button svg { width: 14px; height: 14px; }
+  .action-dock button span { font-size: 6px; }
+  .left-handed .steering-zone { right: 130px; }
+  .left-handed .pedal-zone { left: 8px; }
+  .left-handed .action-dock { left: 132px; }
+  .boarding-card { bottom: 72px; width: 240px; padding: 8px 10px; }
+}
+
+@media (max-height: 390px) {
+  .system-readouts { display: none; }
+  .telemetry { bottom: 84px; }
+  .speed-gauge { width: 62px; height: 62px; }
+  .speed-gauge strong { font-size: 18px; }
+  .action-dock { grid-template-columns: repeat(4, 40px); right: 118px; }
+  .action-dock button { height: 36px; }
+  .steering-zone { width: 126px; }
+  .steering-wheel { width: 118px; height: 118px; }
+  .wheel-rotor i { left: 40px; top: 36px; height: 34px; }
+  .wheel-rotor b { inset: 31px; }
+  .pedal { width: 50px; height: 78px; }
+  .throttle-pedal { height: 88px; }
+  .left-handed .action-dock { left: 118px; }
+}
+
+@media (max-width: 700px) and (orientation: landscape) {
+  .next-stop-card { min-width: 0; flex: 1; }
+  .minimap-wrap { display: none; }
 }

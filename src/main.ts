@@ -6,7 +6,7 @@ const root = document.querySelector<HTMLElement>('#app');
 if (!root) throw new Error('Application root not found');
 
 const game = new Game(root);
-if (import.meta.env.DEV) {
+if (import.meta.env.DEV || location.search.includes('debug')) {
   (window as unknown as { __GAME__: Game }).__GAME__ = game;
 }
 void game.init();

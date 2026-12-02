@@ -210,6 +210,10 @@ export class Game {
     });
     window.addEventListener('keyup', (event) => this.keys.delete(event.code));
     window.addEventListener('blur', () => this.keys.clear());
+    document.addEventListener('contextmenu', (event: MouseEvent) => {
+      if ((event.target as HTMLElement).closest('.game-shell')) event.preventDefault();
+    });
+    document.addEventListener('gesturestart', (event: Event) => event.preventDefault());
   }
 
   private async handleAction(action: string) {

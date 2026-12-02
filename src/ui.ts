@@ -41,6 +41,7 @@ export class UI {
   onEnvironmentInput: (environment: Partial<EnvironmentState>) => void = () => {};
   private installEvent?: BeforeInstallPromptEvent;
   private toastTimer?: number;
+  private wheelCenterTimer?: number;
   private mapRoute: THREE.Vector3[] = [];
   private mapStops: StopData[] = [];
   private settings: GameSettings = {
@@ -152,7 +153,8 @@ export class UI {
           <div class="driving-controls">
             <div class="steering-zone">
               <div class="control-label">РУЛЬ</div>
-              <div id="steeringWheel" class="steering-wheel"><div id="wheelRotor" class="wheel-rotor"><i></i><i></i><i></i><b>ГЭТ</b></div></div>
+              <div id="steeringWheel" class="steering-wheel"><div class="wheel-marker"></div><div id="wheelRotor" class="wheel-rotor"><i></i><i></i><i></i><b>ГЭТ</b></div></div>
+              <div class="wheel-hint">ПОВЕРНИТЕ</div>
             </div>
             <div class="action-dock">
               <button data-hud="camera" title="Сменить камеру">${icon('camera')}<span>Камера</span></button>
@@ -238,33 +240,81 @@ export class UI {
 
     this.bindHoldPedal('throttlePedal', 'throttle');
     this.bindHoldPedal('brakePedal', 'brake');
-    const wheel = this.element('steeringWheel');
-    let dragging = false;
-    let startX = 0;
-    let startSteer = 0;
-    wheel.addEventListener('pointerdown', (event) => {
-      dragging = true;
-      startX = event.clientX;
-      startSteer = this.input.steer;
-      wheel.setPointerCapture(event.pointerId);
-      wheel.classList.add('touching');
-    });
-    wheel.addEventListener('pointermove', (event) => {
-      if (!dragging) return;
-      this.input.steer = THREE.MathUtils.clamp(startSteer + (event.clientX - startX) / 95, -1, 1);
-      this.updateWheel(this.input.steer);
-    });
-    const releaseWheel = () => {
-      dragging = false;
-      this.input.steer = 0;
-      wheel.classList.remove('touching');
-      this.updateWheel(0);
-    };
-    wheel.addEventListener('pointerup', releaseWheel);
-    wheel.addEventListener('pointercancel', releaseWheel);
+    this.bindSteering();
     this.root.addEventListener('contextmenu', (event) => {
       if ((event.target as HTMLElement).closest('.driving-controls')) event.preventDefault();
     });
+  }
+
+  private bindSteering() {
+    const wheel = this.element('steeringWheel');
+    let pointerId: number | null = null;
+    let angle = 0;
+    let lastTs = 0;
+
+    const center = () => {
+      const rect = wheel.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    };
+    const apply = () => {
+      // поворот барана: положительный угол — вправо (по часовой стрелке)
+      this.input.steer = THREE.MathUtils.clamp(Math.sin(angle) * 1.25, -1, 1);
+      this.updateWheel(this.input.steer);
+    };
+
+    const down = (event: PointerEvent) => {
+      if (pointerId !== null) return;
+      pointerId = event.pointerId;
+      const c = center();
+      const dx = event.clientX - c.x;
+      const dy = event.clientY - c.y;
+      angle = Math.abs(dx) < 2 && Math.abs(dy) < 2 ? this.input.steer * 0.75 : Math.atan2(dy, dx) + Math.PI / 2;
+      lastTs = event.timeStamp;
+      wheel.setPointerCapture(pointerId);
+      wheel.classList.add('touching');
+      apply();
+      event.preventDefault();
+    };
+    const move = (event: PointerEvent) => {
+      if (event.pointerId !== pointerId) return;
+      const c = center();
+      const nx = Math.atan2(event.clientY - c.y, event.clientX - c.x) + Math.PI / 2;
+      let delta = nx - angle;
+      while (delta > Math.PI) delta -= Math.PI * 2;
+      while (delta < -Math.PI) delta += Math.PI * 2;
+      angle += delta;
+      apply();
+      lastTs = event.timeStamp;
+      event.preventDefault();
+    };
+    const release = (event: PointerEvent) => {
+      if (event.pointerId !== pointerId) return;
+      pointerId = null;
+      wheel.classList.remove('touching');
+      this.input.steer = 0;
+      this.updateWheel(0);
+      angle = 0;
+    };
+
+    wheel.addEventListener('pointerdown', down);
+    wheel.addEventListener('pointermove', move);
+    wheel.addEventListener('pointerup', release);
+    wheel.addEventListener('pointercancel', release);
+    wheel.addEventListener('lostpointercapture', release);
+    // Клавиатурное/кнопочное подруливание
+    wheel.addEventListener('contextmenu', (event) => event.preventDefault());
+
+    // Автоцентрирование: если палец убран, руль плавно возвращается
+    this.wheelCenterTimer = window.setInterval(() => {
+      if (pointerId !== null) return;
+      if (Math.abs(this.input.steer) < 0.01) {
+        this.input.steer = 0;
+        return;
+      }
+      this.input.steer *= 0.82;
+      if (Math.abs(this.input.steer) < 0.02) this.input.steer = 0;
+      this.updateWheel(this.input.steer);
+    }, 40);
   }
 
   private bindHoldPedal(id: string, key: 'throttle' | 'brake') {

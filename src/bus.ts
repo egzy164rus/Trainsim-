@@ -430,7 +430,8 @@ export class Trolleybus {
   update(dt: number, input: DriveInput, environment: BusEnvironment) {
     const steerLimit = 0.57 * (1 - Math.min(Math.abs(this.speed) / 35, 0.48));
     const targetSteer = input.steer * steerLimit;
-    this.steer = THREE.MathUtils.damp(this.steer, targetSteer, input.steer ? 5.5 : 7.5, dt);
+    const steerRate = Math.abs(input.steer) < 0.02 ? 6.5 : 3.4;
+    this.steer = THREE.MathUtils.damp(this.steer, targetSteer, steerRate, dt);
     this.smoothed = THREE.MathUtils.damp(this.smoothed, input.throttle, 2.8, dt);
 
     this.powered =
@@ -487,7 +488,14 @@ export class Trolleybus {
       const target = this.dewired ? -1.14 : this.polesOn ? -0.72 : -1.03;
       pivot.rotation.x = THREE.MathUtils.damp(pivot.rotation.x, target, 2.7, dt);
     });
-    if (this.steeringWheel) this.steeringWheel.rotation.z = -this.steer * 4.5;
+    if (this.steeringWheel) {
+      this.steeringWheel.rotation.z = THREE.MathUtils.damp(
+        this.steeringWheel.rotation.z,
+        -this.steer * 4.6,
+        9,
+        dt,
+      );
+    }
     this.wiperPhase += dt * (this.wipersOn ? 4.5 : 0);
     this.wiperPivots.forEach((pivot, index) => {
       const target = this.wipersOn ? Math.sin(this.wiperPhase + index * 0.25) * 0.62 : 0;
