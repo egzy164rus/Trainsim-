@@ -87,7 +87,7 @@ export class Trolleybus {
   async load(onProgress?: (value: number) => void) {
     const loader = new GLTFLoader();
     try {
-      const gltf = await loader.loadAsync('/assets/models/city-bus.glb', (event) => {
+      const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}assets/models/city-bus.glb`, (event) => {
         if (event.total) onProgress?.(event.loaded / event.total);
       });
       this.model = gltf.scene;

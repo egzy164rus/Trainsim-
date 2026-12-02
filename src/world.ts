@@ -100,7 +100,7 @@ export class World {
 
     const loader = new THREE.TextureLoader();
     const loadTex = (name: string, repeatX: number, repeatY: number, srgb = true) => {
-      const texture = loader.load(`/assets/textures/${name}.jpg`);
+      const texture = loader.load(`${import.meta.env.BASE_URL}assets/textures/${name}.jpg`);
       texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
       texture.repeat.set(repeatX, repeatY);
       texture.anisotropy = 4;
@@ -343,7 +343,7 @@ export class World {
     const key = `${name}_${repeatX}_${repeatY}`;
     const cached = this.textureCache.get(key);
     if (cached) return cached;
-    const texture = new THREE.TextureLoader().load(`/assets/textures/${name}.jpg`);
+    const texture = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}assets/textures/${name}.jpg`);
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.repeat.set(repeatX, repeatY);
     texture.anisotropy = 4;
@@ -695,7 +695,7 @@ export class World {
     await Promise.all(
       files.map(async (file, index) => {
         try {
-          const gltf = await loader.loadAsync(`/assets/models/city/${file}`);
+          const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}assets/models/city/${file}`);
           this.placeExternalBuilding(gltf.scene, index, file.includes('skyscraper'));
         } catch (error) {
           console.warn(`City asset ${file} was not loaded`, error);

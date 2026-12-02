@@ -10,8 +10,16 @@
    git remote add origin git@github.com:USER/REPO.git
    GIT_SSH_COMMAND="ssh -i ~/.ssh/trolleybus_sim_deploy -o IdentitiesOnly=yes" git push -u origin main
    ```
-3. Дальше: Settings → Pages → Source: **GitHub Actions**. Сайт появится на `https://USER.github.io/REPO/`.
-   Важно: для подпапки нужно, чтобы `base` в `vite.config.ts` был `'./'` при публикации на Pages в подкаталоге.
+3. Дальше: Settings → Pages → Source: **GitHub Actions**. Workflow `.github/workflows/deploy.yml` соберёт и опубликует игру.
+   Адрес — `https://USER.github.io/REPO/` (или `https://USER.github.io/` для репозитория `USER.github.io`).
+   Проверено: сборка работает и в корне домена, и в подкаталоге — `base: './'`, все ассеты грузятся через `import.meta.env.BASE_URL`, service worker получает правильный scope.
+
+## Что уже готово в репозитории
+
+- Ветка `main`, коммиты с историей разработки.
+- `.gitignore` (без `node_modules` и `dist`).
+- `.github/workflows/deploy.yml` — сборка и публикация PWA на GitHub Pages при каждом пуше.
+- Проверка подкаталога: страница, модели, текстуры, SW и запуск игры по пути `/repo/` — без единой 404.
 
 ## Вариант 2 — вы пушите сами
 

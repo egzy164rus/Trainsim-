@@ -27,7 +27,7 @@ export class TrafficSystem {
 
   async load() {
     try {
-      const gltf = await new GLTFLoader().loadAsync('/assets/models/city-bus-lowpoly.glb');
+      const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}assets/models/city-bus-lowpoly.glb`);
       this.busModel = gltf.scene;
     } catch {
       console.warn('Traffic bus model could not be loaded.');
