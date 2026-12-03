@@ -774,6 +774,8 @@ export class Game {
         this.ui.toast('Посадка прервана: троллейбус не готов к отправлению', true);
         return;
       }
+      // держим выдержку стояночного тормоза до конца посадки, иначе она сбрасывается
+      this.shift.brakeHold = Math.max(this.shift.brakeHold, 0.3);
       this.boarding.elapsed += dt;
       if (this.boarding.elapsed >= this.boarding.duration) {
         const finished = this.boarding;

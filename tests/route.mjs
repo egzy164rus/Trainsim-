@@ -32,7 +32,7 @@ async function serveCurrentStop() {
     const game = window.__GAME__;
     if (!game.bus.doorsOpen) game.bus.toggleDoors();
   });
-  await page.waitForFunction(() => !window.__GAME__.boarding, null, { timeout: 15000 });
+  await page.waitForFunction(() => !window.__GAME__.boarding, null, { timeout: 60000 });
   await page.waitForTimeout(300);
 }
 

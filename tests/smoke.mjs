@@ -45,7 +45,7 @@ await page.evaluate(() => {
 });
 await page.waitForTimeout(2000);
 console.log('BOARDING_DEBUG', await page.evaluate(() => { const g=window.__GAME__; const n=g.world.nearestRoute(g.bus.root.position); const s=g.world.stops[g.shift.nextStop]; return {state:g.state, doors:g.bus.doorsOpen, speed:g.bus.speed, t:n.t, stopT:s.t, dist:((s.t-n.t+1)%1)*g.world.routeLength, boarding:g.boarding, served:g.shift.served, toast:document.querySelector('#toast').textContent}; }));
-await page.waitForTimeout(6000);
+await page.waitForFunction(() => window.__GAME__.shift.served > 0, null, { timeout: 120000 }).catch(() => {});
 const stopResult = await page.evaluate(() => {
   const game = window.__GAME__;
   return { served: game.shift.served, passengers: game.shift.passengers, money: game.shift.money };

@@ -70,6 +70,10 @@ export class Trolleybus {
   odometer = 0;
   private model?: THREE.Group;
   private steeringWheel?: THREE.Object3D;
+  /** Положение руля управления (-1..1) — для синхронизации руля в салоне. */
+  inputSteer = 0;
+  /** Полный ход руля, радианы (135°). */
+  static readonly WHEEL_LOCK = (135 * Math.PI) / 180;
   private polePivots: THREE.Group[] = [];
   private doors: { node: THREE.Object3D; position: THREE.Vector3 }[] = [];
   private headlights: THREE.SpotLight[] = [];
@@ -440,9 +444,14 @@ export class Trolleybus {
   }
 
   update(dt: number, input: DriveInput, environment: BusEnvironment) {
-    const steerLimit = 0.57 * (1 - Math.min(Math.abs(this.speed) / 35, 0.48));
-    const targetSteer = input.steer * steerLimit;
-    const steerRate = Math.abs(input.steer) < 0.02 ? 6.5 : 3.4;
+    // Руль управления: положение руля в салоне доводится до цели без «залипания».
+    const wheelTarget = THREE.MathUtils.clamp(input.steer, -1, 1);
+    const wheelDelta = wheelTarget - this.inputSteer;
+    const wheelStep = Math.sign(wheelDelta) * Math.min(Math.abs(wheelDelta), dt * 3.6);
+    this.inputSteer = THREE.MathUtils.clamp(this.inputSteer + wheelStep, -1, 1);
+    const steerLimit = 0.42 * (1 - Math.min(Math.abs(this.speed) / 30, 0.45));
+    const targetSteer = this.inputSteer * steerLimit;
+    const steerRate = Math.abs(this.inputSteer) < 0.02 ? 6.5 : 3.4;
     this.steer = THREE.MathUtils.damp(this.steer, targetSteer, steerRate, dt);
     this.smoothed = THREE.MathUtils.damp(this.smoothed, input.throttle, 2.8, dt);
 
@@ -523,12 +532,9 @@ export class Trolleybus {
       });
     }
     if (this.steeringWheel) {
-      this.steeringWheel.rotation.z = THREE.MathUtils.damp(
-        this.steeringWheel.rotation.z,
-        -this.steer * 2.4,
-        9,
-        dt,
-      );
+      // 1:1 с рулём управления: ±135°, знак — «право = по часовой»
+      const target = -this.inputSteer * Trolleybus.WHEEL_LOCK;
+      this.steeringWheel.rotation.z = target;
     }
     this.wiperPhase += dt * (this.wipersOn ? 4.5 : 0);
     this.wiperPivots.forEach((pivot, index) => {

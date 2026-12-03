@@ -382,7 +382,7 @@ export class UI {
       }
       if (wheelAngle !== 0) {
         // плавное затухание к центру, без рывка
-        wheelAngle = Math.abs(wheelAngle) < 0.01 ? 0 : wheelAngle * 0.86;
+        wheelAngle = Math.abs(wheelAngle) < 0.004 ? 0 : wheelAngle * 0.955;
         this.input.steer = wheelAngle / MAX_ANGLE;
         this.renderWheelAngle(wheelAngle);
       }
