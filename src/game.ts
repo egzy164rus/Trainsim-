@@ -42,6 +42,13 @@ interface ShiftState {
   leg: 'outbound' | 'inbound' | 'depot';
   depotArmed: boolean;
   brakeHold: number;
+  planStartedAt: number;
+  scheduleScore: number;
+  onTimeStops: number;
+  lateStops: number;
+  earlyStops: number;
+  stopRequests: number;
+  answeredRequests: number;
 }
 
 interface BoardingState {
@@ -79,6 +86,7 @@ export class Game {
     sensitivity: 1,
     leftHanded: false,
     controlsMode: 'wheel',
+    autoQuality: true,
     cameraShake: true,
   });
   private environment: EnvironmentState = readJSON(ENV_KEY, {
@@ -183,7 +191,11 @@ export class Game {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
       this.ui.setSettings(this.settings);
       this.audio.setVolume(this.settings.volume);
-      if (partial.quality) this.applyQuality();
+      if (partial.quality) {
+        this.applyQuality();
+        this.autoQualityApplied = true;
+      }
+      if (partial.autoQuality) this.autoQualityApplied = false;
     };
     this.ui.onEnvironmentInput = (partial) => {
       this.environment = { ...this.environment, ...partial };
@@ -265,6 +277,7 @@ export class Game {
     this.ui.updateWheel(0);
     this.shift = {
       ...this.newShift(),
+      planStartedAt: this.environment.time - 0.05 * saved.served,
       leg: saved.leg,
       served: saved.served,
       nextStop: saved.nextStop,
@@ -471,6 +484,13 @@ export class Game {
       leg: 'outbound',
       depotArmed: false,
       brakeHold: 0,
+      planStartedAt: this.environment.time,
+      scheduleScore: 100,
+      onTimeStops: 0,
+      lateStops: 0,
+      earlyStops: 0,
+      stopRequests: 0,
+      answeredRequests: 0,
     };
   }
 
@@ -661,6 +681,8 @@ export class Game {
       this.saveShiftProgress();
     }
 
+    this.monitorQuality(dt);
+
     this.hudTimer -= dt;
     if (this.hudTimer <= 0) {
       this.updateHud(nearest.t);
@@ -678,6 +700,20 @@ export class Game {
       this.saveCareer();
       this.saveTimer = 0;
     }
+  }
+
+  /** Отклонение от расписания: 3 минуты игрового времени на остановку. */
+  scheduleState() {
+    const perStop = 3.2 / 60;
+    const expected = this.shift.planStartedAt + perStop * this.shift.served;
+    let delta = this.environment.time - expected;
+    while (delta > 12) delta -= 24;
+    while (delta < -12) delta += 24;
+    const deltaMin = delta * 60;
+    return {
+      deltaMin,
+      state: (deltaMin > 1.2 ? 'late' : deltaMin < -1.2 ? 'early' : 'ontime') as 'late' | 'early' | 'ontime',
+    };
   }
 
   private weatherGrip() {
@@ -727,6 +763,9 @@ export class Game {
       };
       this.audio.beep(660, 0.13);
       if (alighting) this.passengers.spawnAlighting(this.bus.getDoorPosition(), stop, alighting);
+      if (Math.random() < 0.55) {
+        this.shift.stopRequests += 1;
+      }
     }
 
     if (this.boarding) {
@@ -751,8 +790,19 @@ export class Game {
           alighting: finished.alighting,
           fare,
         });
+        const plan = this.scheduleState();
+        if (plan.deltaMin > 1.2) this.shift.lateStops += 1;
+        else if (plan.deltaMin < -1.2) this.shift.earlyStops += 1;
+        else this.shift.onTimeStops += 1;
+        this.shift.scheduleScore = Math.max(
+          0,
+          this.shift.scheduleScore + (plan.state === 'ontime' ? 1.5 : plan.state === 'late' ? -3 : -1.5),
+        );
         this.shift.served += 1;
         this.shift.comfort = Math.min(100, this.shift.comfort + 0.7);
+        if (this.shift.stopRequests > this.shift.answeredRequests) {
+          this.shift.answeredRequests = this.shift.stopRequests;
+        }
         this.passengers.sync(this.world.stops);
         this.ui.toast(`${stop.name}: вышло ${finished.alighting}, вошло ${finished.boarding}`);
         this.audio.beep(780, 0.18);
@@ -816,6 +866,8 @@ export class Game {
       comfort: this.shift.comfort,
       turn: this.world.upcomingTurn(routeT),
       grip: this.weatherGrip(),
+      timetable: this.scheduleState(),
+      stopRequested: this.shift.stopRequests > this.shift.answeredRequests,
     };
     this.ui.updateHUD(data);
   }
@@ -851,6 +903,33 @@ export class Game {
     }
     this.camera.lookAt(target);
     this.camera.updateProjectionMatrix();
+  }
+
+  private qualityMonitor = 0;
+  private qualityFrames = 0;
+  private autoQualityApplied = false;
+
+  private monitorQuality(dt: number) {
+    if (!this.settings.autoQuality || this.autoQualityApplied) return;
+    this.qualityMonitor += dt;
+    this.qualityFrames += 1;
+    if (this.qualityMonitor < 4) return;
+    const fps = this.qualityFrames / this.qualityMonitor;
+    this.qualityMonitor = 0;
+    this.qualityFrames = 0;
+    if (fps < 26 && this.settings.quality !== 'low') {
+      this.settings = { ...this.settings, quality: 'low' };
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
+      this.applyQuality();
+      this.ui.setSettings(this.settings);
+      this.ui.toast('Графика упрощена для плавности: низкое качество', true);
+    } else if (fps > 45 && this.settings.quality === 'low') {
+      this.settings = { ...this.settings, quality: 'medium' };
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
+      this.applyQuality();
+      this.ui.setSettings(this.settings);
+    }
+    this.autoQualityApplied = fps >= 26 && fps <= 45;
   }
 
   private updateMenu(dt: number) {

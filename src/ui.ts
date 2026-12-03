@@ -53,6 +53,7 @@ export class UI {
     leftHanded: false,
     cameraShake: true,
     controlsMode: 'wheel',
+    autoQuality: true,
   };
 
   constructor(private root: HTMLElement) {
@@ -125,7 +126,7 @@ export class UI {
         <section id="hud" class="hud hidden">
           <div class="hud-top">
             <div class="route-badge"><b>Т1</b><span>ЦЕНТРАЛЬНАЯ</span></div>
-            <div class="next-stop-card"><span>СЛЕДУЮЩАЯ ОСТАНОВКА</span><strong id="nextStop">Площадь Мира</strong><small id="stopDistance">0 м</small></div>
+            <div class="next-stop-card"><span>СЛЕДУЮЩАЯ ОСТАНОВКА</span><strong><span id="stopRequestIcon" class="stop-request hidden" title="Пассажир просит остановку">◉</span><span id="nextStop">Площадь Мира</span></strong><small id="stopDistance">0 м</small></div>
             <div class="hud-spacer"></div>
             <div class="time-card"><strong id="hudTime">08:00</strong><span id="hudWeather">Ясно</span></div>
             <button class="hud-icon-button" data-action="pause" title="Пауза">${icon('pause')}</button>
@@ -152,6 +153,7 @@ export class UI {
               <div><span>ПНЕВМОСИСТЕМА</span><b><i id="airBar"></i></b><strong id="airValue">0.82 МПа</strong></div>
               <div class="readout-row"><span id="powerState" class="status-ok">● 600 В</span><span id="passengerState">0 / 82</span></div>
               <div class="readout-row"><span>СЦЕПЛЕНИЕ</span><span id="gripState" class="status-ok">сухо</span></div>
+              <div class="readout-row"><span>РАСПИСАНИЕ</span><span id="scheduleState" class="status-ok">по графику</span></div>
               <div class="readout-row money"><span id="moneyState">0 ₽</span><span id="conditionState">100%</span></div>
             </div>
           </div>
@@ -453,6 +455,19 @@ export class UI {
     } else {
       turnCard.classList.add('hidden');
     }
+    const sched = data.timetable;
+    const schedEl = this.element('scheduleState');
+    if (sched.state === 'late') {
+      schedEl.textContent = `опоздание ${Math.abs(Math.round(sched.deltaMin))} мин`;
+      schedEl.className = 'status-bad';
+    } else if (sched.state === 'early') {
+      schedEl.textContent = `раньше на ${Math.abs(Math.round(sched.deltaMin))} мин`;
+      schedEl.className = 'warning-text';
+    } else {
+      schedEl.textContent = 'по графику';
+      schedEl.className = 'status-ok';
+    }
+    this.element('stopRequestIcon').classList.toggle('hidden', !data.stopRequested);
     const gripLabel = data.grip > 0.95 ? 'сухо' : data.grip > 0.75 ? 'мокро' : 'скользко';
     this.element('gripState').textContent = gripLabel;
     this.element('gripState').className = data.grip > 0.95 ? 'status-ok' : data.grip > 0.75 ? 'warning-text' : 'status-bad';
@@ -584,6 +599,7 @@ export class UI {
         <label>Громкость <output id="volumeOutput">${Math.round(settings.volume * 100)}%</output><input data-setting="volume" type="range" min="0" max="1" step="0.05" value="${settings.volume}"></label>
         <label>Чувствительность руля <input data-setting="sensitivity" type="range" min="0.6" max="1.5" step="0.05" value="${settings.sensitivity}"></label>
         <label>Режим руля<select data-setting="controlsMode"><option value="wheel" ${settings.controlsMode !== 'arrows' ? 'selected' : ''}>Крутить руль пальцем</option><option value="arrows" ${settings.controlsMode === 'arrows' ? 'selected' : ''}>Кнопки влево / вправо</option></select></label>
+        <label class="toggle-row">Автоподбор качества под устройство<input data-setting="autoQuality" type="checkbox" ${settings.autoQuality ? 'checked' : ''}></label>
         <label class="toggle-row">Управление для левши<input data-setting="leftHanded" type="checkbox" ${settings.leftHanded ? 'checked' : ''}></label>
         <label class="toggle-row">Покачивание камеры<input data-setting="cameraShake" type="checkbox" ${settings.cameraShake ? 'checked' : ''}></label>
       </div>

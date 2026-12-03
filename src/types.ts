@@ -11,6 +11,7 @@ export interface GameSettings {
   sensitivity: number;
   leftHanded: boolean;
   controlsMode: 'wheel' | 'arrows';
+  autoQuality: boolean;
   cameraShake: boolean;
 }
 
@@ -74,4 +75,6 @@ export interface HudData {
   comfort: number;
   turn?: { distance: number; direction: 'left' | 'right'; angle: number };
   grip: number;
+  timetable: { deltaMin: number; state: 'ontime' | 'early' | 'late' };
+  stopRequested: boolean;
 }

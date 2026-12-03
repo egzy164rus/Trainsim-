@@ -264,7 +264,7 @@ input[type="range"] { accent-color: var(--cyan); }
   .telemetry { right: 12px; bottom: 128px; }
   .speed-gauge { width: 86px; height: 86px; }
   .speed-gauge strong { font-size: 26px; }
-  .system-readouts { width: 128px; padding: 8px; }
+  .system-readouts { width: 158px; padding: 8px; }
   .steering-zone { bottom: 8px; left: 10px; }
   .pedal-zone { bottom: 8px; right: 10px; }
   .action-dock { right: 140px; bottom: 9px; grid-template-columns: repeat(5, 46px); gap: 5px; }
@@ -316,11 +316,13 @@ input[type="range"] { accent-color: var(--cyan); }
   .minimap-wrap { top: 52px; right: 10px; width: 78px; }
   .minimap-wrap canvas { width: 78px; height: 78px; }
   .minimap-wrap > span { font-size: 5.5px; bottom: 3px; left: 5px; }
-  .telemetry { right: 10px; bottom: 92px; gap: 6px; align-items: flex-end; }
+  .telemetry { right: 10px; bottom: 148px; gap: 6px; align-items: flex-end; }
   .speed-gauge { width: 72px; height: 72px; }
   .speed-gauge strong { font-size: 21px; }
   .speed-gauge span { font-size: 6px; }
-  .system-readouts { width: 104px; padding: 6px 7px; font-size: 6.5px; }
+  .system-readouts { width: 150px; padding: 6px 8px; font-size: 6.5px; }
+  .system-readouts .readout-row { gap: 6px; white-space: nowrap; }
+  .system-readouts .readout-row span:last-child { text-align: right; }
   .system-readouts b { margin: 4px 0; }
   .readout-row { font-size: 7px; margin-top: 4px; }
   .steering-zone { width: 146px; bottom: 6px; left: 8px; }
@@ -347,7 +349,7 @@ input[type="range"] { accent-color: var(--cyan); }
 
 @media (max-height: 390px) {
   .system-readouts { display: none; }
-  .telemetry { bottom: 84px; }
+  .telemetry { bottom: 142px; }
   .speed-gauge { width: 62px; height: 62px; }
   .speed-gauge strong { font-size: 18px; }
   .action-dock { grid-template-columns: repeat(5, 38px); right: 110px; }
@@ -394,3 +396,6 @@ input[type="range"] { accent-color: var(--cyan); }
   .turn-card b { font-size: 10px; }
   .turn-card small { font-size: 8px; }
 }
+
+.stop-request { display: inline-grid; place-items: center; width: 15px; height: 15px; margin-right: 6px; border-radius: 50%; background: rgba(81,219,229,.2); color: var(--cyan); font-size: 9px; vertical-align: middle; animation: pulse 1.1s infinite; }
+.stop-request.hidden { display: none; }
