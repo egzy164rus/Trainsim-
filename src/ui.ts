@@ -161,8 +161,9 @@ export class UI {
           <div class="driving-controls">
             <div class="steering-zone">
               <div class="control-label">РУЛЬ</div>
-              <div id="steeringWheel" class="steering-wheel"><div class="wheel-marker"></div><div id="wheelRotor" class="wheel-rotor"><i></i><i></i><i></i><b>ГЭТ</b></div></div>
+              <div id="steeringWheel" class="steering-wheel"><div class="wheel-marker"></div><div id="wheelTrack" class="wheel-track"></div><div id="wheelRotor" class="wheel-rotor"><i></i><i></i><i></i><b>ГЭТ</b></div></div>
               <div class="wheel-hint">КРУТИТЕ ПО ОБОДУ</div>
+              <div id="wheelIndicator" class="wheel-indicator">0°</div>
               <div class="steer-arrows-buttons">
                 <button id="steerLeftBtn" class="steer-arrow" aria-label="Влево">◀</button>
                 <button id="steerRightBtn" class="steer-arrow" aria-label="Вправо">▶</button>
@@ -262,7 +263,6 @@ export class UI {
   private bindSteering() {
     const wheel = this.element('steeringWheel');
     const modeButton = this.element('steerModeBtn');
-    let pointerId: number | null = null;
 
     const setModeLabel = () => {
       const arrows = this.settings.controlsMode === 'arrows';
@@ -298,42 +298,70 @@ export class UI {
       button.addEventListener('lostpointercapture', release);
     }
 
-    // Руль: палец «приклеивается» к ободу и машина повторяет движение пальца 1:1.
+    // ----- Руль с ограничением угла -----
+    // Полный ход руля: 135° в каждую сторону (как у настоящего троллейбуса).
+    const MAX_ANGLE = (135 * Math.PI) / 180;
+
+    /** Приводит угол к диапазону (-π, π]. */
+    const wrap = (value: number) => {
+      let v = value;
+      while (v <= -Math.PI) v += Math.PI * 2;
+      while (v > Math.PI) v -= Math.PI * 2;
+      return v;
+    };
+    /** Разница углов с учётом перехода через ±π. */
+    const angleDiff = (a: number, b: number) => wrap(a - b);
+
     const center = () => {
       const rect = wheel.getBoundingClientRect();
       return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
     };
-    const angleOf = (clientX: number, clientY: number) => {
+    const angleAt = (clientX: number, clientY: number) => {
       const c = center();
-      return Math.atan2(clientY - c.y, clientX - c.x);
+      // 0 — «верх» руля, по часовой стрелке положительно
+      return Math.atan2(clientX - c.x, c.y - clientY);
     };
-    let grabAngle = 0;
-    let baseSteer = 0;
-    const wheelTravel = 2.2; // рад поворота пальца на полный ход руля
+
+    let pointerId: number | null = null;
+    let wheelAngle = 0;     // текущий угол обода, радианы, ±MAX_ANGLE
+    let grabAngle = 0;      // угол пальца в момент касания
+    let grabWheel = 0;      // угол руля в момент касания
+
+    const applyWheel = (uiSteer: number) => {
+      this.input.steer = THREE.MathUtils.clamp(uiSteer, -1, 1);
+      wheelAngle = this.input.steer * MAX_ANGLE;
+      this.renderWheelAngle(wheelAngle);
+    };
 
     const down = (event: PointerEvent) => {
       if (pointerId !== null) return;
       event.preventDefault();
       pointerId = event.pointerId;
-      grabAngle = angleOf(event.clientX, event.clientY);
-      baseSteer = this.input.steer;
+      grabAngle = angleAt(event.clientX, event.clientY);
+      grabWheel = wheelAngle;
       wheel.setPointerCapture(pointerId);
       wheel.classList.add('touching');
     };
     const move = (event: PointerEvent) => {
       if (event.pointerId !== pointerId) return;
       event.preventDefault();
-      let delta = angleOf(event.clientX, event.clientY) - grabAngle;
-      while (delta > Math.PI) delta -= Math.PI * 2;
-      while (delta < -Math.PI) delta += Math.PI * 2;
-      // по часовой стрелке (delta > 0) — вправо (steer > 0)
-      this.input.steer = THREE.MathUtils.clamp(baseSteer + delta / wheelTravel, -1, 1);
-      this.updateWheel(this.input.steer);
+      const delta = angleDiff(angleAt(event.clientX, event.clientY), grabAngle);
+      // ограничение хода: руль упирается, дальше не крутится
+      const target = THREE.MathUtils.clamp(wheelAngle + delta, -MAX_ANGLE, MAX_ANGLE);
+      const forced = grabWheel + delta; // куда «тянет» палец без упора
+      grabWheel = target;
+      grabAngle = angleAt(event.clientX, event.clientY);
+      wheelAngle = target;
+      if (Math.abs(forced) > MAX_ANGLE + 0.0001) wheel.classList.add('at-limit');
+      else wheel.classList.remove('at-limit');
+      this.input.steer = wheelAngle / MAX_ANGLE;
+      this.renderWheelAngle(wheelAngle);
     };
     const release = (event: PointerEvent) => {
       if (event.pointerId !== pointerId) return;
       pointerId = null;
       wheel.classList.remove('touching');
+      wheel.classList.remove('at-limit');
     };
 
     wheel.addEventListener('pointerdown', down);
@@ -343,21 +371,39 @@ export class UI {
     wheel.addEventListener('lostpointercapture', release);
     wheel.addEventListener('contextmenu', (event) => event.preventDefault());
 
-    // Возврат руля в ноль и обработка кнопок-стрелок
+    // Плавный возврат в ноль и обработка кнопок-стрелок
     this.wheelCenterTimer = window.setInterval(() => {
       const [left, right] = this.steerHold;
       if (pointerId !== null) return;
       if (left || right) {
-        const target = left && right ? 0 : right ? 1 : -1;
-        this.input.steer = THREE.MathUtils.clamp(this.input.steer + target * 0.09, -1, 1);
-      } else if (this.input.steer !== 0) {
-        this.input.steer *= 0.8;
-        if (Math.abs(this.input.steer) < 0.02) this.input.steer = 0;
-      } else {
+        const dir = left && right ? 0 : right ? 1 : -1;
+        applyWheel(this.input.steer + dir * 0.06);
         return;
       }
-      this.updateWheel(this.input.steer);
-    }, 40);
+      if (wheelAngle !== 0) {
+        // плавное затухание к центру, без рывка
+        wheelAngle = Math.abs(wheelAngle) < 0.01 ? 0 : wheelAngle * 0.86;
+        this.input.steer = wheelAngle / MAX_ANGLE;
+        this.renderWheelAngle(wheelAngle);
+      }
+    }, 33);
+  }
+
+  /** Рисует обод с учётом ограничения угла. */
+  private renderWheelAngle(angle: number) {
+    const MAX = (135 * Math.PI) / 180;
+    const deg = (angle * 180) / Math.PI;
+    const rotor = this.element('wheelRotor');
+    rotor.style.transform = `rotate(${deg.toFixed(2)}deg)`;
+    const indicator = this.element('wheelIndicator');
+    indicator.textContent = Math.abs(deg) < 2 ? '0°' : `${deg > 0 ? '→' : '←'} ${Math.round(Math.abs(deg))}°`;
+    indicator.className = `wheel-indicator${Math.abs(deg) >= 133 ? ' limit' : ''}`;
+    const track = this.element('wheelTrack');
+    if (track) {
+      const pct = (angle / MAX) * 50;
+      track.style.setProperty('--wheel-fill', `${Math.abs(pct)}%`);
+      track.style.setProperty('--wheel-side', pct >= 0 ? 'right' : 'left');
+    }
   }
 
   applySteerMode?: () => void;
@@ -486,7 +532,8 @@ export class UI {
   }
 
   updateWheel(value: number) {
-    this.element('wheelRotor').style.transform = `rotate(${value * 135}deg)`;
+    const clamped = THREE.MathUtils.clamp(value, -1, 1);
+    this.renderWheelAngle((clamped * 135 * Math.PI) / 180);
   }
 
   setLightsActive(active: boolean) {
